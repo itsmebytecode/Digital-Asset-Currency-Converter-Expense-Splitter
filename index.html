@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Asset Currency Converter &amp; Expense Splitter</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230C0C09'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' font-family='sans-serif' font-weight='bold' fill='%23F4F4F1'%3E%24%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@500;600;700&family=Inter:wght@500;600;700&family=Open+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- ===================================================================
+         HEADER: Project Identity, Theme Toggle & Target Currency Profile
+         =================================================================== -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="eyebrow-row">
+          <span class="eyebrow">Group 1 &middot; Expense Workspace</span>
+          <span class="eyebrow-sep" aria-hidden="true">/</span>
+          <span class="eyebrow eyebrow-live">Frankfurter Live API</span>
+        </div>
+        <h1>Digital Asset Currency Converter &amp; Expense Splitter</h1>
+        <p class="subtitle">
+          Log multi-currency expenses, convert via live exchange indices, and split
+          collective tabs across multi-party nodes.
+        </p>
+      </div>
+
+      <div class="target-currency-control">
+        <label for="targetCurrencySelect">Target Currency</label>
+        <div class="select-row">
+          <select id="targetCurrencySelect" aria-label="Target Currency Profile">
+            <option value="USD">USD — US Dollar</option>
+          </select>
+          <button type="button" id="refreshRatesBtn" class="btn btn-outline" title="Fetch latest exchange rates">
+            Refresh
+          </button>
+          <button type="button" id="themeToggleBtn" class="btn btn-outline btn-icon" aria-label="Toggle dark mode"
+            title="Toggle light/dark theme">
+            &#9790;
+          </button>
+        </div>
+        <small id="rateTimestamp" class="meta-text">Initializing exchange rates&hellip;</small>
+      </div>
+    </header>
+
+    <!-- ===================================================================
+         MODULE 3: User-Facing State Screens (Loading, Error, Retry Action)
+         =================================================================== -->
+    <section id="apiStateScreen" class="state-screen hidden" aria-live="polite">
+      <div id="stateLoading" class="state-strip state-loading hidden">
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="state-copy">
+          <strong>Loading Data</strong>
+          <span>Fetching live exchange rates from Frankfurter Open Exchange Rates API&hellip;</span>
+        </div>
+      </div>
+
+      <div id="stateError" class="state-strip state-error hidden" role="alert">
+        <div class="state-copy">
+          <strong>Network Connection Error</strong>
+          <span id="errorMessageText">Unable to reach the Frankfurter exchange rates service.</span>
+        </div>
+        <button type="button" id="retryActionBtn" class="btn btn-danger btn-sm">
+          Retry Action
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         MAIN WORKSPACE (Cardless Split Canvas): Form Entry + Summary Matrices
+         =================================================================== -->
+    <main class="workspace-split">
+      <!-- MODULE 1 & 2: Expense Entry Form with Constraint Validation API -->
+      <section class="workspace-pane form-pane" aria-labelledby="formHeading">
+        <div class="section-header">
+          <h2 id="formHeading">Log / Edit Expense</h2>
+          <span id="formModeBadge" class="status-tag">New Entry</span>
+        </div>
+
+        <form id="expenseForm" novalidate>
+          <input type="hidden" id="editingExpenseId" value="" />
+
+          <div class="form-group">
+            <label for="expenseDescription">Expense Description</label>
+            <input type="text" id="expenseDescription" name="description"
+              placeholder="e.g., Team Dinner, Cloud Hosting, Hotel" required minlength="2" maxlength="80"
+              autocomplete="off" />
+            <span class="field-error" id="descriptionError" aria-live="polite"></span>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="expenseAmount">Base Amount</label>
+              <input type="number" id="expenseAmount" name="baseAmount" placeholder="0.00" required min="0.01"
+                step="0.01" inputmode="decimal" />
+              <span class="field-error" id="amountError" aria-live="polite"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="originCurrency">Origin Currency</label>
+              <select id="originCurrency" name="originCurrency" required>
+                <option value="">Select currency&hellip;</option>
+              </select>
+              <span class="field-error" id="currencyError" aria-live="polite"></span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="splitAssignments">Split Assignments (Multi-Party Nodes)</label>
+            <input type="text" id="splitAssignments" name="splitAssignments" placeholder="e.g., Alice, Bob, Charlie"
+              required minlength="1" autocomplete="off" />
+            <div id="splitPreview" class="split-preview" aria-live="polite">
+              <small class="hint-text">Separate participant names with commas for an equal split.</small>
+            </div>
+            <span class="field-error" id="splitError" aria-live="polite"></span>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="submitExpenseBtn" class="btn btn-primary">
+              Add Expense
+            </button>
+            <button type="button" id="cancelEditBtn" class="btn btn-outline hidden">
+              Cancel Edit
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- MODULE 4: Visual Calculated Summary Matrices (Pub-Sub Synchronized) -->
+      <section class="workspace-pane summary-pane" aria-labelledby="summaryHeading">
+        <div class="section-header">
+          <h2 id="summaryHeading">Summary Matrices</h2>
+          <span class="sync-indicator">
+            <span class="sync-dot" aria-hidden="true"></span>
+            Pub-Sub Synced
+          </span>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-item">
+            <span class="kpi-label">Total Converted</span>
+            <strong id="totalConvertedValue" class="kpi-value mono">0.00 USD</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-label">Expenses</span>
+            <strong id="totalExpenseCount" class="kpi-value mono">0</strong>
+          </div>
+          <div class="kpi-item">
+            <span class="kpi-label">Party Nodes</span>
+            <strong id="totalPartyNodes" class="kpi-value mono">0</strong>
+          </div>
+        </div>
+
+        <div class="matrix-block">
+          <h3>Multi-Party Split Matrix</h3>
+          <div id="partySplitMatrix" class="matrix-list">
+            <p class="empty-state">No split assignments yet.</p>
+          </div>
+        </div>
+
+        <div class="matrix-block">
+          <h3>Origin Currency Breakdown</h3>
+          <div id="currencyBreakdownMatrix" class="matrix-list">
+            <p class="empty-state">No currency data logged yet.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===================================================================
+         MODULE 1, 2 & 4: Expense History Ledger (Broad Event Delegation)
+         =================================================================== -->
+    <section class="ledger-section" aria-labelledby="ledgerHeading">
+      <div class="section-header">
+        <div>
+          <h2 id="ledgerHeading">Expense History Ledger</h2>
+          <p class="meta-text">Edit or remove entries inline via broad event delegation.</p>
+        </div>
+        <button type="button" id="clearLedgerBtn" class="btn btn-text btn-sm">
+          Clear All
+        </button>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>Description</th>
+              <th class="col-num">Base Amount</th>
+              <th class="col-num">Rate</th>
+              <th class="col-num">Converted Total</th>
+              <th>Split Nodes &amp; Share</th>
+              <th class="col-actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerTableBody">
+            <tr class="empty-row">
+              <td colspan="6">No expenses logged yet. Add an entry above to populate the ledger.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Live Toast Feedback Region -->
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Modular Scripts (compatible with both http://localhost and file://) -->
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/pubsub.js"></script>
+  <script defer src="./js/api.js"></script>
+  <script defer src="./js/formValidation.js"></script>
+  <script defer src="./js/ledger.js"></script>
+  <script defer src="./js/summary.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+
+</html>
