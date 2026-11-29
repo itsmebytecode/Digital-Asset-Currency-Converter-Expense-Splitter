@@ -8,7 +8,7 @@
  * - Initializes Form Submission & Constraint Validation (`formValidation.js`)
  * - Initializes Expense History Ledger with Broad Event Delegation (`ledger.js`)
  * - Initializes Visual Calculated Summary Matrices (`summary.js`)
- * - Manages accessible theme toggling and live toast notifications
+ * - Manages accessible theme toggling, undoable deletions, and live toast notifications
  */
 ((global) => {
   const EDP = (global.EDP = global.EDP || {});
@@ -26,6 +26,10 @@
   const { initSummaryMatrices } = EDP.summary;
 
   const THEME_STORAGE_KEY = 'edp_group1_theme_v1';
+  const THEME_COLORS = {
+    light: '#f5f4f0',
+    dark: '#10100e'
+  };
 
   /**
    * Central in-memory application state synchronized with localStorage.
@@ -34,7 +38,8 @@
     ...loadLedgerConfig(),
     rates: {},
     lastRateDate: null,
-    usingFallbackCurrencies: false
+    usingFallbackCurrencies: false,
+    highlightedExpenseId: null
   };
 
   /**
@@ -49,21 +54,68 @@
   }
 
   /**
-   * Displays a brief, non-intrusive toast notification for user actions.
-   * @param {string} message
+   * Collects unique participant names from current expenses (most recent first).
+   * @returns {string[]}
    */
-  function showToast(message) {
+  function getRecentParticipantNodes() {
+    const seen = new Set();
+    const list = [];
+
+    for (let i = appState.expenses.length - 1; i >= 0; i--) {
+      for (const node of appState.expenses[i].splitAssignments || []) {
+        const key = node.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push(node);
+        }
+      }
+    }
+
+    return list;
+  }
+
+  /**
+   * Displays a non-intrusive toast notification, optionally with an Undo action.
+   * @param {string} message
+   * @param {{ actionLabel?: string, onAction?: () => void, durationMs?: number }} [options]
+   */
+  function showToast(message, options = {}) {
     const region = document.getElementById('toastRegion');
     if (!region) return;
 
+    const { actionLabel, onAction, durationMs = actionLabel ? 4600 : 2600 } = options;
+
     const toast = document.createElement('div');
     toast.className = 'toast';
-    toast.textContent = message;
-    region.appendChild(toast);
 
-    setTimeout(() => {
-      toast.remove();
-    }, 2600);
+    const textSpan = document.createElement('span');
+    textSpan.textContent = message;
+    toast.appendChild(textSpan);
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      toast.classList.add('is-leaving');
+      setTimeout(() => {
+        toast.remove();
+      }, 170);
+    };
+
+    if (actionLabel && typeof onAction === 'function') {
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'toast-undo';
+      actionBtn.textContent = actionLabel;
+      actionBtn.addEventListener('click', () => {
+        onAction();
+        dismiss();
+      });
+      toast.appendChild(actionBtn);
+    }
+
+    region.appendChild(toast);
+    setTimeout(dismiss, durationMs);
   }
 
   /**
@@ -71,6 +123,7 @@
    */
   function initThemeToggle() {
     const toggleBtn = document.getElementById('themeToggleBtn');
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (!toggleBtn) return;
 
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
@@ -79,8 +132,14 @@
 
     function applyTheme(theme) {
       document.documentElement.setAttribute('data-theme', theme);
-      toggleBtn.innerHTML = theme === 'dark' ? '&#9788;' : '&#9790;';
       toggleBtn.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggleBtn.setAttribute(
+        'aria-label',
+        theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+      );
+      if (themeMeta) {
+        themeMeta.setAttribute('content', THEME_COLORS[theme] || THEME_COLORS.light);
+      }
       try {
         localStorage.setItem(THEME_STORAGE_KEY, theme);
       } catch (_) {
@@ -130,23 +189,50 @@
     const errorTextEl = document.getElementById('errorMessageText');
     const rateTimestampEl = document.getElementById('rateTimestamp');
     const retryBtn = document.getElementById('retryActionBtn');
+    const refreshBtn = document.getElementById('refreshRatesBtn');
+    const liveBadge = document.getElementById('liveApiBadge');
+    const liveBadgeText = document.getElementById('liveApiBadgeText');
 
     subscribe(EVENTS.API_STATUS_CHANGED, (detail) => {
       if (detail.status === 'loading') {
         screenEl.classList.remove('hidden');
         loadingEl.classList.remove('hidden');
         errorEl.classList.add('hidden');
+        if (refreshBtn) {
+          refreshBtn.setAttribute('data-loading', 'true');
+          refreshBtn.disabled = true;
+        }
+        if (liveBadge && liveBadgeText) {
+          liveBadge.className = 'status-pill is-loading';
+          liveBadgeText.textContent = 'Syncing';
+        }
       } else if (detail.status === 'error') {
         screenEl.classList.remove('hidden');
         loadingEl.classList.add('hidden');
         errorEl.classList.remove('hidden');
         errorTextEl.textContent = detail.message || 'Network Connection Error';
-        rateTimestampEl.textContent = `Offline / fallback mode • Base: ${detail.targetCurrency}`;
+        rateTimestampEl.textContent = `Offline / fallback mode · Base: ${detail.targetCurrency}`;
+        if (refreshBtn) {
+          refreshBtn.removeAttribute('data-loading');
+          refreshBtn.disabled = false;
+        }
+        if (liveBadge && liveBadgeText) {
+          liveBadge.className = 'status-pill is-offline';
+          liveBadgeText.textContent = 'Offline';
+        }
       } else if (detail.status === 'ready') {
         screenEl.classList.add('hidden');
         loadingEl.classList.add('hidden');
         errorEl.classList.add('hidden');
-        rateTimestampEl.textContent = `Live Frankfurter rates (${detail.date}) • Base: ${detail.targetCurrency}`;
+        rateTimestampEl.textContent = `Frankfurter rates (${detail.date}) · Base: ${detail.targetCurrency}`;
+        if (refreshBtn) {
+          refreshBtn.removeAttribute('data-loading');
+          refreshBtn.disabled = false;
+        }
+        if (liveBadge && liveBadgeText) {
+          liveBadge.className = 'status-pill is-live';
+          liveBadgeText.textContent = 'Live';
+        }
       }
     });
 
@@ -158,6 +244,17 @@
       }
       await fetchLiveExchangeRates(appState.targetCurrency);
     });
+  }
+
+  /**
+   * Persists current state and notifies all subscribers.
+   */
+  function commitLedgerChange() {
+    saveLedgerConfig({
+      targetCurrency: appState.targetCurrency,
+      expenses: appState.expenses
+    });
+    publish(EVENTS.LEDGER_UPDATED, getState());
   }
 
   /**
@@ -202,8 +299,14 @@
     });
 
     // Module 1 & 2: Form Validation & Submission Interception
+    let ledgerController = null;
     const formController = initExpenseForm({
       form: document.getElementById('expenseForm'),
+      getContext: () => ({
+        targetCurrency: appState.targetCurrency,
+        rates: appState.rates,
+        recentNodes: getRecentParticipantNodes()
+      }),
       onValidSubmit: (payload) => {
         const originRate = resolveConversionRate(
           payload.originCurrency,
@@ -216,48 +319,103 @@
           appState.expenses = appState.expenses.map((item) =>
             item.id === payload.id ? { ...payload, originRate } : item
           );
+          appState.highlightedExpenseId = payload.id;
           showToast('Expense updated.');
         } else {
+          const newId = generateExpenseId();
           appState.expenses.push({
             ...payload,
-            id: generateExpenseId(),
+            id: newId,
             originRate
           });
+          appState.highlightedExpenseId = newId;
           showToast('Expense added to ledger.');
         }
 
-        saveLedgerConfig({
-          targetCurrency: appState.targetCurrency,
-          expenses: appState.expenses
-        });
-        publish(EVENTS.LEDGER_UPDATED, getState());
+        commitLedgerChange();
       },
       onCancelEdit: () => {
+        ledgerController?.renderLedger();
         showToast('Edit cancelled.');
       }
     });
 
     // Module 1, 2 & 4: Expense History Ledger with Broad Event Delegation
-    initLedger({
+    ledgerController = initLedger({
       tableBody: document.getElementById('ledgerTableBody'),
       getState,
+      getEditingId: () => formController.getEditingId(),
+      consumeHighlightedId: () => {
+        const id = appState.highlightedExpenseId;
+        appState.highlightedExpenseId = null;
+        return id;
+      },
       onRemoveExpense: (expenseId) => {
+        const removedIndex = appState.expenses.findIndex((item) => item.id === expenseId);
+        if (removedIndex < 0) return;
+        const removedItem = appState.expenses[removedIndex];
+
         appState.expenses = appState.expenses.filter((item) => item.id !== expenseId);
         if (formController.getEditingId() === expenseId) {
           formController.resetFormMode();
         }
-        saveLedgerConfig({
-          targetCurrency: appState.targetCurrency,
-          expenses: appState.expenses
+        commitLedgerChange();
+
+        showToast(`Removed "${removedItem.description}".`, {
+          actionLabel: 'Undo',
+          onAction: () => {
+            const restored = [...appState.expenses];
+            restored.splice(Math.min(removedIndex, restored.length), 0, removedItem);
+            appState.expenses = restored;
+            appState.highlightedExpenseId = removedItem.id;
+            commitLedgerChange();
+          }
         });
-        publish(EVENTS.LEDGER_UPDATED, getState());
-        showToast('Expense removed.');
       },
       onEditExpense: (expenseId) => {
         const targetExpense = appState.expenses.find((item) => item.id === expenseId);
         if (targetExpense) {
           formController.populateForEdit(targetExpense);
+          ledgerController?.renderLedger();
         }
+      },
+      onLoadSample: () => {
+        if (appState.expenses.length > 0) return;
+
+        const sampleDefinitions = [
+          {
+            description: 'Shinkansen & Tokyo Hotel',
+            baseAmount: 64800,
+            originCurrency: 'JPY',
+            splitAssignments: ['Alice', 'Bob', 'Charlie']
+          },
+          {
+            description: 'Team Bistro Dinner',
+            baseAmount: 186.5,
+            originCurrency: 'EUR',
+            splitAssignments: ['Alice', 'Bob', 'Charlie', 'Dana']
+          },
+          {
+            description: 'Cloud Hosting & Domain',
+            baseAmount: 94.0,
+            originCurrency: 'GBP',
+            splitAssignments: ['Alice', 'Dana']
+          }
+        ];
+
+        appState.expenses = sampleDefinitions.map((sample) => ({
+          ...sample,
+          id: generateExpenseId(),
+          originRate: resolveConversionRate(
+            sample.originCurrency,
+            appState.targetCurrency,
+            appState.rates,
+            1
+          )
+        }));
+        appState.highlightedExpenseId = appState.expenses[0].id;
+        commitLedgerChange();
+        showToast('Loaded 3 sample multi-currency expenses.');
       }
     });
 
@@ -271,6 +429,11 @@
       getState
     });
 
+    // Keep form live previews & quick-add participant chips synchronized with rate & ledger updates
+    subscribe(EVENTS.RATES_UPDATED, () => formController.refreshLivePreview());
+    subscribe(EVENTS.LEDGER_UPDATED, () => formController.refreshLivePreview());
+    formController.refreshLivePreview();
+
     // Target Currency Profile & Controls
     targetCurrencySelect.addEventListener('change', async () => {
       appState.targetCurrency = targetCurrencySelect.value;
@@ -278,6 +441,7 @@
         targetCurrency: appState.targetCurrency,
         expenses: appState.expenses
       });
+      formController.refreshLivePreview();
       await fetchLiveExchangeRates(appState.targetCurrency);
     });
 
@@ -285,18 +449,56 @@
       fetchLiveExchangeRates(appState.targetCurrency);
     });
 
-    clearLedgerBtn.disabled = appState.expenses.length === 0;
-    subscribe(EVENTS.LEDGER_UPDATED, () => {
-      clearLedgerBtn.disabled = appState.expenses.length === 0;
-    });
+    // Safe two-step inline confirmation for Clear All + Undo toast
+    let clearConfirmTimer = null;
+    function resetClearConfirm() {
+      if (clearConfirmTimer) {
+        clearTimeout(clearConfirmTimer);
+        clearConfirmTimer = null;
+      }
+      clearLedgerBtn.textContent = 'Clear All';
+      clearLedgerBtn.classList.remove('btn-confirm-danger');
+      delete clearLedgerBtn.dataset.armed;
+    }
+
+    function syncClearButtonVisibility() {
+      const hasExpenses = appState.expenses.length > 0;
+      clearLedgerBtn.disabled = !hasExpenses;
+      clearLedgerBtn.classList.toggle('hidden', !hasExpenses);
+      if (!hasExpenses) {
+        resetClearConfirm();
+      }
+    }
+
+    syncClearButtonVisibility();
+    subscribe(EVENTS.LEDGER_UPDATED, syncClearButtonVisibility);
 
     clearLedgerBtn.addEventListener('click', () => {
       if (!appState.expenses.length) return;
+
+      if (clearLedgerBtn.dataset.armed !== 'true') {
+        clearLedgerBtn.dataset.armed = 'true';
+        clearLedgerBtn.textContent = 'Confirm Clear?';
+        clearLedgerBtn.classList.add('btn-confirm-danger');
+        clearConfirmTimer = setTimeout(resetClearConfirm, 3500);
+        return;
+      }
+
+      const previousExpenses = [...appState.expenses];
+      resetClearConfirm();
+
       const cleared = clearStoredExpenses(appState.targetCurrency);
       appState.expenses = cleared.expenses;
       formController.resetFormMode();
       publish(EVENTS.LEDGER_UPDATED, getState());
-      showToast('Ledger cleared.');
+
+      showToast('Ledger cleared.', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          appState.expenses = previousExpenses;
+          commitLedgerChange();
+        }
+      });
     });
 
     // Async/await Frankfurter API bootstrap (upgrades fallback list to full live catalog)

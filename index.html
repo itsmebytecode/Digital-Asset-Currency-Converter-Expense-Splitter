@@ -3,52 +3,65 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Digital Asset Currency Converter &amp; Expense Splitter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f5f4f0" />
+  <title>Currency Converter &amp; Multi-Party Expense Splitter</title>
   <link rel="icon" type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230C0C09'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' font-family='sans-serif' font-weight='bold' fill='%23F4F4F1'%3E%24%3C/text%3E%3C/svg%3E" />
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2311110f'/%3E%3Cpath d='M16 7v18M20.5 11.5c0-1.93-2.01-3.5-4.5-3.5s-4.5 1.57-4.5 3.5 2.01 3.5 4.5 3.5 4.5 1.57 4.5 3.5-2.01 3.5-4.5 3.5-4.5-1.57-4.5-3.5' stroke='%23f5f4f0' stroke-width='2.2' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inconsolata:wght@500;600;700&family=Inter:wght@500;600;700&family=Open+Sans:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 
 <body>
+  <a class="skip-link" href="#mainWorkspace">Skip to workspace</a>
+
   <div class="app-shell">
     <!-- ===================================================================
          HEADER: Project Identity, Theme Toggle & Target Currency Profile
          =================================================================== -->
     <header class="app-header">
       <div class="header-brand">
-        <div class="eyebrow-row">
-          <span class="eyebrow">Group 1 &middot; Expense Workspace</span>
-          <span class="eyebrow-sep" aria-hidden="true">/</span>
-          <span class="eyebrow eyebrow-live">Frankfurter Live API</span>
-        </div>
         <h1>Digital Asset Currency Converter &amp; Expense Splitter</h1>
         <p class="subtitle">
-          Log multi-currency expenses, convert via live exchange indices, and split
-          collective tabs across multi-party nodes.
+          Log multi-currency expenses, convert against live Frankfurter exchange rates, and settle equal shares across participants.
         </p>
       </div>
 
       <div class="target-currency-control">
-        <label for="targetCurrencySelect">Target Currency</label>
+        <div class="control-label-row">
+          <label for="targetCurrencySelect">Target currency</label>
+          <span id="liveApiBadge" class="status-pill is-loading" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="liveApiBadgeText">Syncing</span>
+          </span>
+        </div>
         <div class="select-row">
           <select id="targetCurrencySelect" aria-label="Target Currency Profile">
             <option value="USD">USD — US Dollar</option>
           </select>
           <button type="button" id="refreshRatesBtn" class="btn btn-outline" title="Fetch latest exchange rates">
-            Refresh
+            <svg class="icon icon-refresh" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.61" />
+              <path d="M13.5 2.5v2.75h-2.75" />
+            </svg>
+            <span>Refresh</span>
           </button>
           <button type="button" id="themeToggleBtn" class="btn btn-outline btn-icon" aria-label="Toggle dark mode"
             title="Toggle light/dark theme">
-            &#9790;
+            <svg class="icon icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.3 9.9A5.5 5.5 0 0 1 6.1 2.7a5.5 5.5 0 1 0 7.2 7.2Z" />
+            </svg>
+            <svg class="icon icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="3" />
+              <path d="M8 1.5v1.3M8 13.2v1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M1.5 8h1.3M13.2 8h1.3M3.4 12.6l.9-.9M11.7 4.3l.9-.9" />
+            </svg>
           </button>
         </div>
-        <small id="rateTimestamp" class="meta-text">Initializing exchange rates&hellip;</small>
+        <small id="rateTimestamp" class="meta-text mono">Initializing exchange rates&hellip;</small>
       </div>
     </header>
 
@@ -66,8 +79,15 @@
 
       <div id="stateError" class="state-strip state-error hidden" role="alert">
         <div class="state-copy">
-          <strong>Network Connection Error</strong>
-          <span id="errorMessageText">Unable to reach the Frankfurter exchange rates service.</span>
+          <svg class="icon state-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.25" />
+            <path d="M8 4.75v3.75" />
+            <circle cx="8" cy="11.25" r="0.5" fill="currentColor" stroke="none" />
+          </svg>
+          <div>
+            <strong>Network Connection Error</strong>
+            <span id="errorMessageText">Unable to reach the Frankfurter exchange rates service.</span>
+          </div>
         </div>
         <button type="button" id="retryActionBtn" class="btn btn-danger btn-sm">
           Retry Action
@@ -78,19 +98,19 @@
     <!-- ===================================================================
          MAIN WORKSPACE (Cardless Split Canvas): Form Entry + Summary Matrices
          =================================================================== -->
-    <main class="workspace-split">
+    <main id="mainWorkspace" class="workspace-split">
       <!-- MODULE 1 & 2: Expense Entry Form with Constraint Validation API -->
       <section class="workspace-pane form-pane" aria-labelledby="formHeading">
         <div class="section-header">
           <h2 id="formHeading">Log / Edit Expense</h2>
-          <span id="formModeBadge" class="status-tag">New Entry</span>
+          <span id="formModeBadge" class="status-tag">New entry</span>
         </div>
 
         <form id="expenseForm" novalidate>
           <input type="hidden" id="editingExpenseId" value="" />
 
           <div class="form-group">
-            <label for="expenseDescription">Expense Description</label>
+            <label for="expenseDescription">Expense description</label>
             <input type="text" id="expenseDescription" name="description"
               placeholder="e.g., Team Dinner, Cloud Hosting, Hotel" required minlength="2" maxlength="80"
               autocomplete="off" />
@@ -99,14 +119,14 @@
 
           <div class="form-row">
             <div class="form-group">
-              <label for="expenseAmount">Base Amount</label>
+              <label for="expenseAmount">Base amount</label>
               <input type="number" id="expenseAmount" name="baseAmount" placeholder="0.00" required min="0.01"
                 step="0.01" inputmode="decimal" />
               <span class="field-error" id="amountError" aria-live="polite"></span>
             </div>
 
             <div class="form-group">
-              <label for="originCurrency">Origin Currency</label>
+              <label for="originCurrency">Origin currency</label>
               <select id="originCurrency" name="originCurrency" required>
                 <option value="">Select currency&hellip;</option>
               </select>
@@ -114,10 +134,13 @@
             </div>
           </div>
 
+          <div id="liveConversionReadout" class="conversion-readout hidden" aria-live="polite"></div>
+
           <div class="form-group">
-            <label for="splitAssignments">Split Assignments (Multi-Party Nodes)</label>
+            <label for="splitAssignments">Participants (comma-separated)</label>
             <input type="text" id="splitAssignments" name="splitAssignments" placeholder="e.g., Alice, Bob, Charlie"
               required minlength="1" autocomplete="off" />
+            <div id="quickParticipantChips" class="quick-participants hidden" aria-label="Quick-add recent participants"></div>
             <div id="splitPreview" class="split-preview" aria-live="polite">
               <small class="hint-text">Separate participant names with commas for an equal split.</small>
             </div>
@@ -126,7 +149,10 @@
 
           <div class="form-actions">
             <button type="submit" id="submitExpenseBtn" class="btn btn-primary">
-              Add Expense
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3.25v9.5M3.25 8h9.5" />
+              </svg>
+              <span>Add Expense</span>
             </button>
             <button type="button" id="cancelEditBtn" class="btn btn-outline hidden">
               Cancel Edit
@@ -141,13 +167,13 @@
           <h2 id="summaryHeading">Summary Matrices</h2>
           <span class="sync-indicator">
             <span class="sync-dot" aria-hidden="true"></span>
-            Pub-Sub Synced
+            Live Sync
           </span>
         </div>
 
         <div class="kpi-strip">
           <div class="kpi-item">
-            <span class="kpi-label">Total Converted</span>
+            <span class="kpi-label">Total converted</span>
             <strong id="totalConvertedValue" class="kpi-value mono">0.00 USD</strong>
           </div>
           <div class="kpi-item">
@@ -155,22 +181,22 @@
             <strong id="totalExpenseCount" class="kpi-value mono">0</strong>
           </div>
           <div class="kpi-item">
-            <span class="kpi-label">Party Nodes</span>
+            <span class="kpi-label">Participants</span>
             <strong id="totalPartyNodes" class="kpi-value mono">0</strong>
           </div>
         </div>
 
         <div class="matrix-block">
-          <h3>Multi-Party Split Matrix</h3>
+          <h3>Multi-party split matrix</h3>
           <div id="partySplitMatrix" class="matrix-list">
-            <p class="empty-state">No split assignments yet.</p>
+            <p class="empty-state">Add an expense with participants to compute individual shares.</p>
           </div>
         </div>
 
         <div class="matrix-block">
-          <h3>Origin Currency Breakdown</h3>
+          <h3>Origin currency breakdown</h3>
           <div id="currencyBreakdownMatrix" class="matrix-list">
-            <p class="empty-state">No currency data logged yet.</p>
+            <p class="empty-state">Logged origin currencies and converted totals will appear here.</p>
           </div>
         </div>
       </section>
@@ -183,11 +209,13 @@
       <div class="section-header">
         <div>
           <h2 id="ledgerHeading">Expense History Ledger</h2>
-          <p class="meta-text">Edit or remove entries inline via broad event delegation.</p>
+          <p class="meta-text">Edit entries inline, remove items, or switch target currency to recalculate every row.</p>
         </div>
-        <button type="button" id="clearLedgerBtn" class="btn btn-text btn-sm">
-          Clear All
-        </button>
+        <div class="ledger-actions">
+          <button type="button" id="clearLedgerBtn" class="btn btn-text btn-sm">
+            Clear All
+          </button>
+        </div>
       </div>
 
       <div class="table-wrapper">
@@ -198,13 +226,20 @@
               <th class="col-num">Base Amount</th>
               <th class="col-num">Rate</th>
               <th class="col-num">Converted Total</th>
-              <th>Split Nodes &amp; Share</th>
+              <th>Participants &amp; Share</th>
               <th class="col-actions">Actions</th>
             </tr>
           </thead>
           <tbody id="ledgerTableBody">
             <tr class="empty-row">
-              <td colspan="6">No expenses logged yet. Add an entry above to populate the ledger.</td>
+              <td colspan="6">
+                <div class="empty-ledger-box">
+                  <p>No expenses logged yet. Add an entry above or load a sample multi-currency tab to explore live splits.</p>
+                  <button type="button" class="btn btn-outline btn-sm" data-action="load-sample">
+                    Load Sample Tab
+                  </button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
